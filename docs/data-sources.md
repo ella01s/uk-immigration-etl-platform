@@ -36,7 +36,9 @@ Primary source for asylum claims, prior routes, and initial decisions. The workb
 
 ### Reuse and Attribution
 
-Check the selected GOV.UK publication page and workbook for the applicable reuse notice and required attribution before publishing transformed data. Apply the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) only where the source makes it applicable, and check for third-party material or exceptions.
+The workbook cover states `Crown copyright © 2026`. GOV.UK's [terms of use](https://www.gov.uk/help/terms-conditions) say that most GOV.UK content is Crown copyright and published under the Open Government Licence. No different reuse notice was found on the [September 2026 release page](https://www.gov.uk/government/statistics/immigration-system-statistics-year-ending-september-2026) or in the selected workbook. On that evidence, treat this Home Office dataset as available under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), subject to its exclusions, including third-party rights the provider is not authorised to license.
+
+Unless the provider specifies another attribution, use: “Source: Home Office, Immigration system statistics, year ending September 2026. Contains public sector information licensed under the Open Government Licence v3.0.”
 
 ---
 
@@ -68,7 +70,9 @@ Population context and demographic analysis. Use only where geography and refere
 
 ### Reuse and Attribution
 
-Check the selected workbook and ONS publication page for applicable reuse terms and attribution, including any third-party data contributions. Apply the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) only where the source makes it applicable.
+The ONS [terms and conditions](https://www.ons.gov.uk/help/terms-conditions) state that most ONS content is Crown copyright and published under the Open Government Licence; they note that some content, including third-party photographs, illustrations, and videos, is exempt. The [selected dataset page](https://www.ons.gov.uk/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/populationestimatesforukenglandandwalesscotlandandnorthernireland) lists the Mid-2025 workbook, and no separate reuse notice was found in that page or in `mye25tablesuk.xlsx`. On that evidence, treat this statistical workbook as available under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), subject to its exclusions, including third-party rights the provider is not authorised to license.
+
+Unless the provider specifies another attribution, use: “Source: Office for National Statistics, Estimates of the population for the UK, England, Wales, Scotland, and Northern Ireland, Mid-2025 edition. Contains public sector information licensed under the Open Government Licence v3.0.”
 
 ---
 
