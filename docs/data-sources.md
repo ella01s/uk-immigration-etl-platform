@@ -50,8 +50,6 @@ Check the selected GOV.UK publication page and workbook for the applicable reuse
 
 Mid-2025 edition: `mye25tablesuk.xlsx` (Excel workbook).
 
-Use the main population-estimates workbook, not the separate `qualityindicatorsmid2025.xlsx` quality-indicators workbook currently in `data/raw/`. The latter is a companion workbook and does not contain the MYE0-MYE6 population tables; MYE0 uncertainty measures are part of the main population workbook.
-
 ### Contents
 
 The workbook contains country and subnational population summaries, age and sex estimates, components of population change, population time series, density, median age, and research-based uncertainty measures. The tables have different grains and should be profiled and loaded separately.

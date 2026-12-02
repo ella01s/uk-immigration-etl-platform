@@ -170,9 +170,7 @@ fact_asylum_decisions
 
 [Estimates of the population for the UK, England, Wales, Scotland, and Northern Ireland](https://www.ons.gov.uk/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/populationestimatesforukenglandandwalesscotlandandnorthernireland)
 
-Use the Mid-2025 edition of the workbook. The workbook contains several tables with different grains; profile and transform each table independently rather than treating the workbook as one flat dataset.
-
-The main population-estimates workbook is `mye25tablesuk.xlsx`. Do not substitute the separate `qualityindicatorsmid2025.xlsx` companion workbook; it contains quality-indicator, uncertainty, and revisions material, not the MYE0-MYE6 tables profiled below. MYE0's research-based uncertainty measures are part of the main population-estimates workbook.
+Profile the Mid-2025 edition of `mye25tablesuk.xlsx`. It contains several tables with different grains; profile and transform each table independently rather than treating the workbook as one flat dataset.
 
 The workbook also contains Cover sheet, Contents, Notes, Geography guide, and Related publications worksheets. Treat these as documentation/metadata, not fact data. In this workbook, the MYE1 table starts at row 7 and MYE2-MYE6 and MYE0 tables start at row 8, after introductory text. The Geography guide says MYE2-MYE6 cover UK and constituent countries, regions, counties, and local authority geographies; retain the `Geography` field rather than assuming every row is a local authority.
 
