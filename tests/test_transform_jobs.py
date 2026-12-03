@@ -1,0 +1,209 @@
+import csv
+import hashlib
+import json
+import os
+import shutil
+from pathlib import Path
+
+import openpyxl
+import pytest
+
+from src.transform import jobs
+
+
+def test_normalize_header_standardises_source_labels():
+    assert jobs.normalize_header("Location of claim") == "location_of_claim"
+    assert (
+        jobs.normalize_header("Mid-2025  95% research-based confidence interval - lower bound ")
+        == "mid_2025_95_research_based_confidence_interval_lower_bound"
+    )
+
+
+def test_export_worksheet_streams_data_rows_and_skips_blank_rows(tmp_path):
+    workbook_path = tmp_path / "source.xlsx"
+    workbook = openpyxl.Workbook()
+    worksheet = workbook.active
+    worksheet.title = "Data"
+    worksheet.append(["Title"])
+    worksheet.append(["Year", "Quarter", "Claims"])
+    worksheet.append([2026, "2026 Q3", 42])
+    worksheet.append([None, None, None])
+    worksheet.append([2026, "2026 Q4", 55])
+    workbook.save(workbook_path)
+
+    export = jobs.export_worksheet_to_csv(
+        workbook_path,
+        "Data",
+        header_row=2,
+        output_path=tmp_path / "export.csv",
+    )
+
+    assert export.headers == ("Year", "Quarter", "Claims")
+    with export.path.open(encoding="utf-8", newline="") as source:
+        assert list(csv.reader(source)) == [
+            ["2026", "2026 Q3", "42"],
+            ["2026", "2026 Q4", "55"],
+        ]
+
+
+def test_source_metadata_rejects_workbook_hash_mismatch(tmp_path):
+    workbook_path = tmp_path / "source.xlsx"
+    workbook_path.write_bytes(b"workbook bytes")
+    metadata = {
+        "dataset_id": "home-office-asylum",
+        "filename": workbook_path.name,
+        "publisher": "Home Office",
+        "source_release": "Year ending September 2026",
+        "retrieved_at_utc": "2026-12-03T00:00:00Z",
+        "sha256": hashlib.sha256(b"different bytes").hexdigest(),
+    }
+    workbook_path.with_name(f"{workbook_path.name}.metadata.json").write_text(
+        json.dumps(metadata),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(jobs.TransformationError, match="checksum"):
+        jobs.load_source_metadata(workbook_path, "home-office-asylum")
+
+
+JAVA_AVAILABLE = bool(
+    shutil.which("java")
+    or (
+        os.environ.get("JAVA_HOME")
+        and (Path(os.environ["JAVA_HOME"]) / "bin" / "java.exe").is_file()
+    )
+)
+
+
+@pytest.mark.skipif(not JAVA_AVAILABLE, reason="PySpark integration test requires Java")
+def test_home_office_transform_standardises_period_and_preserves_categories():
+    from pyspark.sql import SparkSession
+
+    spark = (
+        SparkSession.builder.master("local[1]")
+        .appName("transform-test")
+        .config("spark.ui.enabled", "false")
+        .getOrCreate()
+    )
+    try:
+        frame = spark.sql(
+            """
+            SELECT '2026' AS _c0, '2026 Q3' AS _c1,
+                   ' Total (pre-2020) ' AS _c2, 'Asia Central' AS _c3,
+                   '18 to 29' AS _c4, 'Female' AS _c5,
+                   'Main Applicant' AS _c6, 'Non-UASC' AS _c7,
+                   'In Country' AS _c8, '42' AS _c9
+            """
+        )
+        export = jobs.SheetExport(
+            Path("source.csv"),
+            (
+                "Year",
+                "Quarter",
+                "Nationality",
+                "Region",
+                "Age",
+                "Sex",
+                "Applicant type",
+                "UASC",
+                "Location of claim",
+                "Claims",
+            ),
+        )
+        metadata = {
+            "dataset_id": "home-office-asylum",
+            "publisher": "Home Office",
+            "filename": "asylum-claims-datasets-sep-2026.xlsx",
+            "source_release": "Year ending September 2026",
+            "retrieved_at_utc": "2026-12-03T00:00:00Z",
+            "sha256": "test-hash",
+        }
+
+        fact_name, transformed, rejected = jobs._transform_home_office(
+            frame,
+            "Data_Asy_D01",
+            export,
+            metadata,
+        )
+        row = transformed.first()
+
+        assert fact_name == "fact_asylum_claims"
+        assert row.year == 2026
+        assert row.quarter == 3
+        assert row.period_label == "2026 Q3"
+        assert row.nationality == "Total (pre-2020)"
+        assert row.claims == 42
+        assert rejected is not None
+        assert rejected.count() == 0
+    finally:
+        spark.stop()
+
+
+@pytest.mark.skipif(not JAVA_AVAILABLE, reason="PySpark integration test requires Java")
+def test_home_office_duplicate_grain_rows_are_quarantined_not_summed():
+    from pyspark.sql import SparkSession
+
+    spark = (
+        SparkSession.builder.master("local[1]")
+        .appName("transform-duplicate-test")
+        .config("spark.ui.enabled", "false")
+        .getOrCreate()
+    )
+    try:
+        frame = spark.sql(
+            """
+            SELECT '2008' AS _c0, '2008 Q1' AS _c1,
+                   'British overseas citizens' AS _c2, 'Other' AS _c3,
+                   'Total (pre-2009)' AS _c4, 'Total (pre-2009)' AS _c5,
+                   'Main Applicant' AS _c6, 'Non-UASC' AS _c7,
+                   'In Country' AS _c8, '1' AS _c9
+            UNION ALL
+            SELECT '2008', '2008 Q1', 'British overseas citizens', 'Other',
+                   'Total (pre-2009)', 'Total (pre-2009)', 'Main Applicant',
+                   'Non-UASC', 'In Country', '3'
+            UNION ALL
+            SELECT '2008', '2008 Q1', 'Afghanistan', 'Asia Central',
+                   '18 to 29', 'Female', 'Main Applicant', 'Non-UASC',
+                   'In Country', '42'
+            """
+        )
+        export = jobs.SheetExport(
+            Path("source.csv"),
+            (
+                "Year",
+                "Quarter",
+                "Nationality",
+                "Region",
+                "Age",
+                "Sex",
+                "Applicant type",
+                "UASC",
+                "Location of claim",
+                "Claims",
+            ),
+        )
+        metadata = {
+            "dataset_id": "home-office-asylum",
+            "publisher": "Home Office",
+            "filename": "asylum-claims-datasets-sep-2026.xlsx",
+            "source_release": "Year ending September 2026",
+            "retrieved_at_utc": "2026-12-03T00:00:00Z",
+            "sha256": "test-hash",
+        }
+
+        fact_name, transformed, rejected = jobs._transform_home_office(
+            frame,
+            "Data_Asy_D01",
+            export,
+            metadata,
+        )
+
+        assert fact_name == "fact_asylum_claims"
+        assert transformed.count() == 1
+        assert transformed.first().claims == 42
+        assert rejected.count() == 2
+        assert rejected.select("rejection_reason").first().rejection_reason == (
+            "duplicate source records at documented fact grain"
+        )
+    finally:
+        spark.stop()

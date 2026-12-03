@@ -154,6 +154,7 @@ activemq-data/
 .envrc
 .venv
 data/raw/
+data/processed/
 env/
 venv/
 ENV/
