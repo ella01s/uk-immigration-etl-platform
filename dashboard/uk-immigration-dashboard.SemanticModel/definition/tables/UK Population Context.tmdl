@@ -1,0 +1,45 @@
+table 'UK Population Context'
+	column period_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: period_label
+
+	column geography_code
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: geography_code
+
+	column geography_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: geography_name
+
+	column population_group_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: population_group_label
+
+	column population
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: population
+
+	column source_release
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: source_release
+
+	measure 'Mid-2025 UK Population' = MAX('UK Population Context'[population])
+		formatString: #,0
+
+	partition 'UK Population Context' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5433", "immigration_warehouse"),
+				    reporting_uk_population_context = Source{[Schema="reporting", Item="uk_population_context"]}[Data]
+				in
+				    reporting_uk_population_context

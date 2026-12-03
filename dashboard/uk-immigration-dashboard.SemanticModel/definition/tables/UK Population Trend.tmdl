@@ -1,0 +1,28 @@
+table 'UK Population Trend'
+	column estimate_year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: estimate_year
+
+	column period_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: period_label
+
+	column population_estimate
+		dataType: int64
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: population_estimate
+
+	measure 'UK Population Estimate' = MAX('UK Population Trend'[population_estimate])
+		formatString: #,0
+
+	partition 'UK Population Trend' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5433", "immigration_warehouse"),
+				    reporting_uk_population_trend = Source{[Schema="reporting", Item="uk_population_trend"]}[Data]
+				in
+				    reporting_uk_population_trend

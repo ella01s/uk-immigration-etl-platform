@@ -1,0 +1,28 @@
+table 'Asylum Latest Nationality'
+	column period_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: period_label
+
+	column nationality_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: nationality_label
+
+	column claims
+		dataType: int64
+		formatString: #,0
+		summarizeBy: sum
+		sourceColumn: claims
+
+	measure 'Latest Quarter Nationality Claims' = SUM('Asylum Latest Nationality'[claims])
+		formatString: #,0
+
+	partition 'Asylum Latest Nationality' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5433", "immigration_warehouse"),
+				    reporting_asylum_latest_quarter_nationality = Source{[Schema="reporting", Item="asylum_latest_quarter_nationality"]}[Data]
+				in
+				    reporting_asylum_latest_quarter_nationality

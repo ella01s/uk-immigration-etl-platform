@@ -1,0 +1,79 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "20000000000000000002",
+  "position": {
+    "x": 24,
+    "y": 168,
+    "z": 1,
+    "height": 520,
+    "width": 1232,
+    "tabOrder": 2
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "UK Population Trend"
+                    }
+                  },
+                  "Property": "estimate_year"
+                }
+              },
+              "queryRef": "UK Population Trend.estimate_year",
+              "nativeQueryRef": "Mid-year estimate year",
+              "active": true
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "UK Population Trend"
+                    }
+                  },
+                  "Property": "UK Population Estimate"
+                }
+              },
+              "queryRef": "UK Population Trend.UK Population Estimate",
+              "nativeQueryRef": "UK population estimate"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'UK population estimates by year'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

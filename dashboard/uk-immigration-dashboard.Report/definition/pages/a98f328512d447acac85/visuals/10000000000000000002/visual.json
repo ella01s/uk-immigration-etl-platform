@@ -1,0 +1,60 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "10000000000000000002",
+  "position": {
+    "x": 300,
+    "y": 24,
+    "z": 1,
+    "height": 120,
+    "width": 340,
+    "tabOrder": 2
+  },
+  "visual": {
+    "visualType": "cardVisual",
+    "query": {
+      "queryState": {
+        "Data": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Asylum Quarterly"
+                    }
+                  },
+                  "Property": "Latest Quarter Claims per 100,000"
+                }
+              },
+              "queryRef": "Asylum Quarterly.Latest Quarter Claims per 100,000",
+              "nativeQueryRef": "Latest Quarter Claims per 100,000"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Latest-quarter claims per 100,000 (fixed Mid-2025 population)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

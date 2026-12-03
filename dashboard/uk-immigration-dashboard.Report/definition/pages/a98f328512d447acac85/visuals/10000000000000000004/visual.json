@@ -1,0 +1,82 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "10000000000000000004",
+  "position": {
+    "x": 24,
+    "y": 512,
+    "z": 1,
+    "height": 300,
+    "width": 1232,
+    "tabOrder": 4
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Asylum Latest Nationality"
+                    }
+                  },
+                  "Property": "nationality_label"
+                }
+              },
+              "queryRef": "Asylum Latest Nationality.nationality_label",
+              "nativeQueryRef": "Nationality",
+              "active": true
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Asylum Latest Nationality"
+                    }
+                  },
+                  "Property": "Latest Quarter Nationality Claims"
+                }
+              },
+              "queryRef": "Asylum Latest Nationality.Latest Quarter Nationality Claims",
+              "nativeQueryRef": "Latest Quarter Nationality Claims"
+            }
+          ]
+        },
+        "Legend": {
+          "projections": []
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Top nationalities in the latest quarter'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

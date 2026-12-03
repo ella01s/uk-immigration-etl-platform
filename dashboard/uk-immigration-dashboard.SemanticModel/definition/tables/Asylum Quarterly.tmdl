@@ -1,0 +1,91 @@
+table 'Asylum Quarterly'
+	column period_key
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: period_key
+
+	column period_label
+		dataType: string
+		sortByColumn: period_sort
+		summarizeBy: none
+		sourceColumn: period_label
+
+	column start_year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: start_year
+
+	column quarter_number
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: quarter_number
+
+	column period_sort
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: period_sort
+
+	column claims
+		dataType: int64
+		formatString: #,0
+		summarizeBy: sum
+		sourceColumn: claims
+
+	measure 'Asylum Claims' = SUM('Asylum Quarterly'[claims])
+		formatString: #,0
+
+	measure 'Latest Quarter Claims' =
+			VAR LatestPeriod =
+				TOPN(
+					1,
+					ALL('Asylum Quarterly'),
+					'Asylum Quarterly'[period_sort], DESC
+				)
+			RETURN
+				CALCULATE([Asylum Claims], LatestPeriod)
+		formatString: #,0
+
+	measure 'Latest Quarter Label' =
+			MAXX(
+				TOPN(
+					1,
+					ALL('Asylum Quarterly'),
+					'Asylum Quarterly'[period_sort], DESC
+				),
+				'Asylum Quarterly'[period_label]
+			)
+
+	measure 'Claims per 100,000 (fixed Mid-2025 population)' =
+			DIVIDE(
+				[Asylum Claims],
+				CALCULATE(MAX('UK Population Context'[population]))
+			) * 100000
+		formatString: #,0.0
+
+	measure 'Latest Quarter Claims per 100,000' =
+			VAR LatestPeriod =
+				TOPN(
+					1,
+					ALL('Asylum Quarterly'),
+					'Asylum Quarterly'[period_sort], DESC
+				)
+			RETURN
+				CALCULATE(
+					[Claims per 100,000 (fixed Mid-2025 population)],
+					LatestPeriod
+				)
+		formatString: #,0.0
+
+	measure 'Context Note' =
+			"Context only: each quarter uses the fixed Mid-2025 UK population denominator; this is not a time-aligned rate."
+
+	partition 'Asylum Quarterly' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost:5433", "immigration_warehouse"),
+				    reporting_asylum_quarterly = Source{[Schema="reporting", Item="asylum_quarterly"]}[Data]
+				in
+				    reporting_asylum_quarterly

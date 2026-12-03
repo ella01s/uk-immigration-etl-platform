@@ -1,0 +1,79 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "10000000000000000006",
+  "position": {
+    "x": 644,
+    "y": 168,
+    "z": 1,
+    "height": 320,
+    "width": 612,
+    "tabOrder": 6
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Asylum Quarterly"
+                    }
+                  },
+                  "Property": "period_label"
+                }
+              },
+              "queryRef": "Asylum Quarterly.period_label",
+              "nativeQueryRef": "Quarter",
+              "active": true
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Asylum Quarterly"
+                    }
+                  },
+                  "Property": "Claims per 100,000 (fixed Mid-2025 population)"
+                }
+              },
+              "queryRef": "Asylum Quarterly.Claims per 100,000 (fixed Mid-2025 population)",
+              "nativeQueryRef": "Claims per 100,000"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Claims per 100,000 by quarter (fixed Mid-2025 population)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}
