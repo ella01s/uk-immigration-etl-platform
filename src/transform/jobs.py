@@ -288,6 +288,8 @@ def _add_lineage(
         "source_file": metadata["filename"],
         "source_sheet": sheet_name,
         "source_release": metadata["source_release"],
+        "source_url": metadata["source_url"],
+        "source_page_url": metadata["source_page_url"],
         "source_retrieved_at_utc": metadata["retrieved_at_utc"],
         "source_sha256": metadata["sha256"],
     }
@@ -543,6 +545,7 @@ def _transform_mye1(
             groups.select(
                 F.lit(str(geography_code).strip()).alias("geography_code"),
                 F.lit(geography_name).alias("geography_name"),
+                F.lit("Country").alias("geography_type"),
                 population_group.alias("population_group"),
                 value.alias("population"),
             )
@@ -557,6 +560,7 @@ def _transform_mye1(
         (
             "geography_code",
             "geography_name",
+            "geography_type",
             "population_group",
             "population",
             "reference_period",

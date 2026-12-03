@@ -115,6 +115,8 @@ def test_home_office_transform_standardises_period_and_preserves_categories():
             "publisher": "Home Office",
             "filename": "asylum-claims-datasets-sep-2026.xlsx",
             "source_release": "Year ending September 2026",
+            "source_url": "https://example.test/workbook.xlsx",
+            "source_page_url": "https://example.test/source",
             "retrieved_at_utc": "2026-12-03T00:00:00Z",
             "sha256": "test-hash",
         }
@@ -187,6 +189,8 @@ def test_home_office_duplicate_grain_rows_are_quarantined_not_summed():
             "publisher": "Home Office",
             "filename": "asylum-claims-datasets-sep-2026.xlsx",
             "source_release": "Year ending September 2026",
+            "source_url": "https://example.test/workbook.xlsx",
+            "source_page_url": "https://example.test/source",
             "retrieved_at_utc": "2026-12-03T00:00:00Z",
             "sha256": "test-hash",
         }
@@ -205,5 +209,68 @@ def test_home_office_duplicate_grain_rows_are_quarantined_not_summed():
         assert rejected.select("rejection_reason").first().rejection_reason == (
             "duplicate source records at documented fact grain"
         )
+    finally:
+        spark.stop()
+
+
+@pytest.mark.skipif(not JAVA_AVAILABLE, reason="PySpark integration test requires Java")
+def test_mye1_transform_assigns_country_geography_type_and_group_totals():
+    from pyspark.sql import SparkSession
+
+    spark = (
+        SparkSession.builder.master("local[1]")
+        .appName("transform-mye1-test")
+        .config("spark.ui.enabled", "false")
+        .getOrCreate()
+    )
+    try:
+        frame = spark.sql(
+            """
+            SELECT 'Country Code' AS _c0, 'K02000001' AS _c1,
+                   'K03000001' AS _c2, 'K04000001' AS _c3,
+                   'E92000001' AS _c4, 'W92000004' AS _c5,
+                   'S92000003' AS _c6, 'N92000002' AS _c7
+            UNION ALL
+            SELECT 'All Persons', '100', '90', '80', '70', '10', '5', '5'
+            UNION ALL
+            SELECT 'Females', '51', '46', '41', '36', '5', '3', '2'
+            UNION ALL
+            SELECT 'Males', '49', '44', '39', '34', '5', '2', '3'
+            """
+        )
+        export = jobs.SheetExport(
+            Path("source.csv"),
+            (
+                "Groups/Codes",
+                "United Kingdom",
+                "Great Britain",
+                "England and Wales",
+                "England",
+                "Wales",
+                "Scotland",
+                "Northern Ireland",
+            ),
+        )
+        metadata = {
+            "dataset_id": "ons-population",
+            "publisher": "Office for National Statistics",
+            "filename": "mye25tablesuk.xlsx",
+            "source_release": "Mid-2025 edition",
+            "source_url": "https://example.test/workbook.xlsx",
+            "source_page_url": "https://example.test/source",
+            "retrieved_at_utc": "2026-12-03T00:00:00Z",
+            "sha256": "test-hash",
+        }
+
+        transformed = jobs._transform_mye1(frame, export, metadata)
+
+        assert transformed.count() == 21
+        row = transformed.filter(
+            "geography_code = 'K02000001' AND population_group = 'Persons'"
+        ).first()
+        assert row.geography_name == "United Kingdom"
+        assert row.geography_type == "Country"
+        assert row.population == 100
+        assert row.source_url == "https://example.test/workbook.xlsx"
     finally:
         spark.stop()
