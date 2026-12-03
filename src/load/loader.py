@@ -208,6 +208,30 @@ REQUIRED_DATASETS = frozenset(
     (*FACT_TABLES.keys(), "rejected_fact_asylum_claims")
 )
 
+REJECTION_UPSERT_SQL = """
+    INSERT INTO immigration.etl_rejected_records (
+        rejection_hash, source_release_key, rejection_reason, record_data
+    )
+    VALUES %s
+    ON CONFLICT (rejection_hash) DO UPDATE SET
+        source_release_key = EXCLUDED.source_release_key,
+        rejection_reason = EXCLUDED.rejection_reason,
+        record_data = EXCLUDED.record_data
+"""
+
+REJECTION_MIGRATION_SQL = """
+    INSERT INTO immigration.etl_rejected_records (
+        rejection_hash, source_release_key, rejection_reason,
+        record_data, recorded_at_utc
+    )
+    VALUES %s
+    ON CONFLICT (rejection_hash) DO UPDATE SET
+        source_release_key = EXCLUDED.source_release_key,
+        rejection_reason = EXCLUDED.rejection_reason,
+        record_data = EXCLUDED.record_data,
+        recorded_at_utc = EXCLUDED.recorded_at_utc
+"""
+
 
 class LoadError(Exception):
     """Raised when the warehouse load cannot safely complete."""
@@ -241,8 +265,8 @@ def read_env_file(path: Path) -> dict[str, str]:
     return values
 
 
-def database_config(env_file: Path) -> dict[str, Any]:
-    file_values = read_env_file(env_file)
+def database_config(env_file: Path | None) -> dict[str, Any]:
+    file_values = read_env_file(env_file) if env_file is not None else {}
 
     def setting(key: str, default: str | None = None) -> str | None:
         return os.environ.get(key) or file_values.get(key) or default
@@ -703,22 +727,101 @@ def _load_fact(
     return loaded_count
 
 
+def _rejection_hash(row: dict[str, Any]) -> str:
+    hash_record = {
+        key: value
+        for key, value in row.items()
+        if key != "source_retrieved_at_utc"
+    }
+    canonical_record = json.dumps(
+        hash_record,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical_record.encode("utf-8")).hexdigest()
+
+
+def _migrate_existing_rejections(cursor: Any, batch_size: int) -> None:
+    cursor.execute(
+        """
+        SELECT rejection_hash, source_release_key, rejection_reason,
+               record_data, recorded_at_utc
+        FROM immigration.etl_rejected_records
+        """
+    )
+    existing_rows = cursor.fetchall()
+    grouped: dict[
+        str,
+        tuple[int, str, dict[str, Any], Any, str],
+    ] = {}
+    migration_required = False
+
+    for old_hash, source_release_key, reason, record, recorded_at in existing_rows:
+        if not isinstance(record, dict):
+            raise LoadError("Stored rejected record is not a JSON object.")
+        stable_hash = _rejection_hash(record)
+        retrieved_at = str(record.get("source_retrieved_at_utc", ""))
+        existing = grouped.get(stable_hash)
+        if old_hash != stable_hash or existing is not None:
+            migration_required = True
+        if existing is None:
+            grouped[stable_hash] = (
+                source_release_key,
+                reason,
+                record,
+                recorded_at,
+                retrieved_at,
+            )
+            continue
+
+        old_source_key, old_reason, old_record, old_recorded_at, old_retrieved_at = (
+            existing
+        )
+        if old_source_key != source_release_key or old_reason != reason:
+            raise LoadError("Rejected-record hash maps to conflicting source data.")
+        if retrieved_at > old_retrieved_at:
+            record_to_keep = record
+            retrieved_at_to_keep = retrieved_at
+        else:
+            record_to_keep = old_record
+            retrieved_at_to_keep = old_retrieved_at
+        grouped[stable_hash] = (
+            source_release_key,
+            reason,
+            record_to_keep,
+            min(recorded_at, old_recorded_at),
+            retrieved_at_to_keep,
+        )
+
+    if not migration_required:
+        return
+
+    cursor.execute("DELETE FROM immigration.etl_rejected_records")
+    rows = [
+        (stable_hash, source_key, reason, Json(record), recorded_at)
+        for stable_hash, (source_key, reason, record, recorded_at, _) in grouped.items()
+    ]
+    for start in range(0, len(rows), batch_size):
+        execute_values(
+            cursor,
+            REJECTION_MIGRATION_SQL,
+            rows[start : start + batch_size],
+            page_size=batch_size,
+        )
+    LOGGER.info(
+        "Normalised %s stored rejected-record entries to stable hashes",
+        len(existing_rows),
+    )
+
+
 def _load_rejections(
     cursor: Any,
     frame: Any,
     dimensions: Dimensions,
     batch_size: int,
 ) -> int:
-    sql = """
-        INSERT INTO immigration.etl_rejected_records (
-            rejection_hash, source_release_key, rejection_reason, record_data
-        )
-        VALUES %s
-        ON CONFLICT (rejection_hash) DO UPDATE SET
-            source_release_key = EXCLUDED.source_release_key,
-            rejection_reason = EXCLUDED.rejection_reason,
-            record_data = EXCLUDED.record_data
-    """
+    _migrate_existing_rejections(cursor, batch_size)
     batch: list[tuple[Any, ...]] = []
     loaded_count = 0
     seen_hashes: set[str] = set()
@@ -726,19 +829,18 @@ def _load_rejections(
     def flush() -> None:
         nonlocal loaded_count
         if batch:
-            execute_values(cursor, sql, batch, page_size=batch_size)
+            execute_values(
+                cursor,
+                REJECTION_UPSERT_SQL,
+                batch,
+                page_size=batch_size,
+            )
             loaded_count += len(batch)
             batch.clear()
 
     for spark_row in frame.toLocalIterator():
         row = spark_row.asDict(recursive=True)
-        canonical_record = json.dumps(
-            row,
-            sort_keys=True,
-            separators=(",", ":"),
-            default=str,
-        )
-        digest = hashlib.sha256(canonical_record.encode("utf-8")).hexdigest()
+        digest = _rejection_hash(row)
         if digest in seen_hashes:
             continue
         seen_hashes.add(digest)
@@ -772,7 +874,7 @@ def _validate_input_dir(input_dir: Path) -> None:
 def load_warehouse(
     spark: SparkSession,
     input_dir: Path = DEFAULT_INPUT_DIR,
-    env_file: Path = DEFAULT_ENV_FILE,
+    env_file: Path | None = DEFAULT_ENV_FILE,
     batch_size: int = 1000,
 ) -> dict[str, int]:
     input_dir = Path(input_dir).expanduser().resolve()
@@ -835,13 +937,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT_DIR)
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV_FILE)
+    parser.add_argument(
+        "--no-env-file",
+        action="store_true",
+        help="Read database settings only from environment variables.",
+    )
     parser.add_argument("--batch-size", type=int, default=1000)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
     try:
         _validate_input_dir(args.input_dir.expanduser().resolve())
-        config = database_config(args.env_file)
+        env_file = None if args.no_env_file else args.env_file
+        config = database_config(env_file)
     except LoadError as exc:
         LOGGER.error("%s", exc)
         return 1
@@ -855,7 +963,7 @@ def main(argv: list[str] | None = None) -> int:
         load_warehouse(
             spark,
             input_dir=args.input_dir,
-            env_file=args.env_file,
+            env_file=env_file,
             batch_size=args.batch_size,
         )
     except (LoadError, psycopg2.Error) as exc:

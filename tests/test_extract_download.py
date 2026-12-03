@@ -7,6 +7,7 @@ import pytest
 import requests
 
 from src.extract import download
+from src.extract import validate
 
 
 def make_xlsx_bytes() -> bytes:
@@ -99,3 +100,27 @@ def test_http_error_is_reported_without_leaving_partial_files(tmp_path):
         )
 
     assert list(tmp_path.iterdir()) == []
+
+
+def test_raw_validation_checks_workbook_and_extraction_metadata(tmp_path):
+    download.download_dataset(
+        "ons-population",
+        output_dir=tmp_path,
+        session=FakeSession(FakeResponse(make_xlsx_bytes())),
+    )
+
+    validated = validate.validate_dataset("ons-population", tmp_path)
+
+    assert validated == tmp_path / download.DATASETS["ons-population"].filename
+
+
+def test_raw_validation_rejects_a_workbook_changed_after_extraction(tmp_path):
+    workbook_path, _ = download.download_dataset(
+        "ons-population",
+        output_dir=tmp_path,
+        session=FakeSession(FakeResponse(make_xlsx_bytes())),
+    )
+    workbook_path.write_bytes(b"modified")
+
+    with pytest.raises(validate.ValidationError, match="checksum"):
+        validate.validate_dataset("ons-population", tmp_path)

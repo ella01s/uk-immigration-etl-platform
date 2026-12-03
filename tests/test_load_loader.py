@@ -50,6 +50,17 @@ def test_database_config_rejects_placeholder_password(tmp_path):
         loader.database_config(env_file)
 
 
+def test_database_config_can_read_only_from_environment(monkeypatch):
+    monkeypatch.setenv("WAREHOUSE_DB_PASSWORD", "environment-password")
+    monkeypatch.setenv("WAREHOUSE_DB_HOST", "warehouse-db")
+
+    config = loader.database_config(None)
+
+    assert config["password"] == "environment-password"
+    assert config["host"] == "warehouse-db"
+    assert config["port"] == 5433
+
+
 def test_source_release_requires_and_maps_source_urls():
     row = {
         "source_dataset_id": "ons-population",
@@ -99,21 +110,36 @@ def test_rejected_record_load_deduplicates_identical_rows_within_batch(monkeypat
         "source_dataset_id": "home-office-asylum",
         "source_file": "asylum.xlsx",
         "source_sheet": "Data_Asy_D01",
+        "source_retrieved_at_utc": "2026-12-03T18:00:00Z",
+        "source_sha256": "a" * 64,
         "record": {"year": 2025, "claims": 10},
     }
 
+    class SparkRow:
+        def __init__(self, value):
+            self.value = value
+
+        def asDict(self, recursive):
+            return self.value
+
     class Frame:
         def toLocalIterator(self):
-            return iter(
-                [
-                    type("SparkRow", (), {"asDict": lambda self, recursive: row})(),
-                    type("SparkRow", (), {"asDict": lambda self, recursive: row})(),
-                ]
-            )
+            refreshed_row = {
+                **row,
+                "source_retrieved_at_utc": "2026-12-03T19:00:00Z",
+            }
+            return iter([SparkRow(row), SparkRow(refreshed_row)])
 
     class SourceRelease:
         def source_release(self, _row):
             return 17
+
+    class Cursor:
+        def execute(self, _sql):
+            pass
+
+        def fetchall(self):
+            return []
 
     inserted = []
     monkeypatch.setattr(
@@ -123,7 +149,7 @@ def test_rejected_record_load_deduplicates_identical_rows_within_batch(monkeypat
     )
 
     count = loader._load_rejections(
-        cursor=object(),
+        cursor=Cursor(),
         frame=Frame(),
         dimensions=SourceRelease(),
         batch_size=10,
@@ -131,6 +157,51 @@ def test_rejected_record_load_deduplicates_identical_rows_within_batch(monkeypat
 
     assert count == 1
     assert len(inserted) == 1
+
+
+def test_existing_rejections_migrate_to_timestamp_independent_hashes(monkeypatch):
+    earlier = {
+        "rejection_reason": "duplicate grain",
+        "source_dataset_id": "home-office-asylum",
+        "source_retrieved_at_utc": "2026-12-03T18:00:00Z",
+        "source_sha256": "a" * 64,
+        "record": {"year": 2025, "claims": 10},
+    }
+    latest = {
+        **earlier,
+        "source_retrieved_at_utc": "2026-12-03T19:00:00Z",
+    }
+
+    class Cursor:
+        def __init__(self):
+            self.statements = []
+
+        def execute(self, sql):
+            self.statements.append(sql)
+
+        def fetchall(self):
+            return [
+                ("1" * 64, 17, "duplicate grain", earlier, "2026-12-03T18:01:00Z"),
+                ("2" * 64, 17, "duplicate grain", latest, "2026-12-03T19:01:00Z"),
+            ]
+
+    migrated = []
+    monkeypatch.setattr(
+        loader,
+        "execute_values",
+        lambda _cursor, _sql, values, page_size: migrated.extend(values),
+    )
+    cursor = Cursor()
+
+    loader._migrate_existing_rejections(cursor, batch_size=10)
+
+    assert any("DELETE FROM immigration.etl_rejected_records" in sql for sql in cursor.statements)
+    assert len(migrated) == 1
+    assert migrated[0][0] == loader._rejection_hash(latest)
+    assert migrated[0][3].adapted["source_retrieved_at_utc"] == latest[
+        "source_retrieved_at_utc"
+    ]
+    assert migrated[0][4] == "2026-12-03T18:01:00Z"
 
 
 def test_input_validation_lists_missing_transformed_datasets(tmp_path):

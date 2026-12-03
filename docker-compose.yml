@@ -1,6 +1,9 @@
 # Local development environment only; not production-hardened.
 x-airflow-common: &airflow-common
-  image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:3.4.0}
+  image: uk-immigration-airflow:3.4.0
+  build:
+    context: .
+    dockerfile: airflow/Dockerfile
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
@@ -14,8 +17,17 @@ x-airflow-common: &airflow-common
     AIRFLOW__API_AUTH__JWT_ISSUER: airflow
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
     AIRFLOW_UID: "${AIRFLOW_UID:-50000}"
+    JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
+    PYTHONPATH: /opt/airflow/project
+    WAREHOUSE_DB_HOST: warehouse-db
+    WAREHOUSE_DB_PORT: "5432"
+    WAREHOUSE_DB_NAME: immigration_warehouse
+    WAREHOUSE_DB_USER: warehouse
+    WAREHOUSE_DB_PASSWORD: "${WAREHOUSE_DB_PASSWORD:?Set WAREHOUSE_DB_PASSWORD in .env}"
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro
+    - ./src:/opt/airflow/project/src:ro
+    - etl-data:/opt/airflow/project/data
     - airflow-logs:/opt/airflow/logs
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
@@ -63,8 +75,8 @@ services:
     command:
       - -c
       - |
-        mkdir -p /opt/airflow/logs &&
-        chown -R "$${AIRFLOW_UID}:0" /opt/airflow/logs &&
+        mkdir -p /opt/airflow/logs /opt/airflow/project/data &&
+        chown -R "$${AIRFLOW_UID}:0" /opt/airflow/logs /opt/airflow/project/data &&
         /entrypoint airflow version
     environment:
       <<: *airflow-common-env
@@ -131,3 +143,4 @@ volumes:
   airflow-db-data:
   warehouse-db-data:
   airflow-logs:
+  etl-data:
