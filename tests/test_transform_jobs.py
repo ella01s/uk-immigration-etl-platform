@@ -157,6 +157,53 @@ def test_home_office_transform_standardises_period_and_preserves_categories():
         row = transformed.first()
 
         assert fact_name == "fact_asylum_claims"
+        assert transformed.columns == [
+            "year",
+            "quarter",
+            "nationality",
+            "region",
+            "age",
+            "sex",
+            "applicant_type",
+            "uasc",
+            "location_of_claim",
+            "claims",
+            "period_label",
+            "source_dataset_id",
+            "source_publisher",
+            "source_file",
+            "source_sheet",
+            "source_release",
+            "source_url",
+            "source_page_url",
+            "source_retrieved_at_utc",
+            "source_sha256",
+        ]
+        assert {
+            field.name: field.dataType.simpleString()
+            for field in transformed.schema.fields
+        } == {
+            "year": "int",
+            "quarter": "int",
+            "nationality": "string",
+            "region": "string",
+            "age": "string",
+            "sex": "string",
+            "applicant_type": "string",
+            "uasc": "string",
+            "location_of_claim": "string",
+            "claims": "bigint",
+            "period_label": "string",
+            "source_dataset_id": "string",
+            "source_publisher": "string",
+            "source_file": "string",
+            "source_sheet": "string",
+            "source_release": "string",
+            "source_url": "string",
+            "source_page_url": "string",
+            "source_retrieved_at_utc": "string",
+            "source_sha256": "string",
+        }
         assert row.year == 2026
         assert row.quarter == 3
         assert row.period_label == "2026 Q3"

@@ -22,6 +22,19 @@ This project demonstrates the development of a production-style data engineering
 
 In Development
 
+## Tests and lint
+
+Use Python 3.12 and Java 21 or newer for the PySpark integration tests. Install
+the development dependencies and run the same checks as GitHub Actions:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+ruff check .
+pytest -q
+```
+
+GitHub Actions runs these checks on every push and pull request.
+
 ## Documentation
 
 - Project Charter

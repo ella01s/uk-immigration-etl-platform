@@ -949,7 +949,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         _validate_input_dir(args.input_dir.expanduser().resolve())
         env_file = None if args.no_env_file else args.env_file
-        config = database_config(env_file)
+        database_config(env_file)
     except LoadError as exc:
         LOGGER.error("%s", exc)
         return 1
