@@ -21,8 +21,16 @@ docker compose up airflow-init
 docker compose up -d
 ```
 
+The MinIO community server and client are built from pinned upstream source
+versions when you build the stack; upstream no longer publishes community
+server container images. This local-development image is not maintained by
+MinIO.
+
 Open `http://localhost:8080`, sign in with `AIRFLOW_ADMIN_USERNAME` and
 `AIRFLOW_ADMIN_PASSWORD`, then unpause `uk_immigration_etl`. It can also be
 triggered manually from the Airflow UI. Source workbooks and processed data
 persist in the `etl-data` Docker volume; the warehouse persists separately in
-`warehouse-db-data`.
+`warehouse-db-data`. MinIO provisions the `bronze` and `silver` buckets on
+startup; its S3 API and web console are available at `http://localhost:9000`
+and `http://localhost:9001`. Set `MINIO_ROOT_PASSWORD` in `.env` before
+starting the stack.
