@@ -11,6 +11,33 @@ import pytest
 from src.transform import jobs
 
 
+def test_download_bronze_workbooks_retrieves_files_and_provenance(tmp_path, monkeypatch):
+    downloaded = []
+
+    class FakeS3Client:
+        def download_file(self, bucket, object_name, local_path):
+            downloaded.append((bucket, object_name))
+            Path(local_path).write_bytes(object_name.encode())
+
+    monkeypatch.setattr(jobs, "create_s3_client", lambda: FakeS3Client())
+
+    home_office_path, ons_path = jobs.download_bronze_workbooks(tmp_path)
+
+    assert downloaded == [
+        ("bronze", "home_office/asylum-claims-datasets-sep-2026.xlsx"),
+        (
+            "bronze",
+            "home_office/asylum-claims-datasets-sep-2026.xlsx.metadata.json",
+        ),
+        ("bronze", "ons/mye25tablesuk.xlsx"),
+        ("bronze", "ons/mye25tablesuk.xlsx.metadata.json"),
+    ]
+    assert home_office_path.read_bytes() == (
+        b"home_office/asylum-claims-datasets-sep-2026.xlsx"
+    )
+    assert ons_path.read_bytes() == b"ons/mye25tablesuk.xlsx"
+
+
 def test_normalize_header_standardises_source_labels():
     assert jobs.normalize_header("Location of claim") == "location_of_claim"
     assert (

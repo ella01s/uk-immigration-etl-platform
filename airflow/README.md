@@ -2,9 +2,11 @@
 
 The `uk_immigration_etl` DAG runs the pipeline every Monday at 06:00 UTC:
 
-1. Download the configured Home Office and ONS workbooks.
+1. Download the configured Home Office and ONS workbooks and upload them with
+   their provenance metadata to MinIO's `bronze` bucket.
 2. Verify each workbook, its configured source, and its SHA-256 metadata.
-3. Transform and validate the source tables into warehouse-ready Parquet facts.
+3. Transform and validate the source tables, writing warehouse-ready Parquet
+   facts locally and to MinIO's `silver` bucket.
 4. Load the facts and rejected records into PostgreSQL.
 
 Tasks run in the custom Airflow image so the Python ETL dependencies and Java 21

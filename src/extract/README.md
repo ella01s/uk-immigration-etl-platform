@@ -5,7 +5,13 @@ Mid-2025 population workbook from their official source URLs. Each workbook is
 saved under `data/raw/` with a JSON sidecar containing its source, release,
 retrieval time, response headers, file size, and SHA-256 checksum. Downloads use
 temporary files so a failed or invalid response does not replace an existing
-raw workbook.
+raw workbook. After download, both the workbook and its provenance sidecar are
+uploaded to MinIO's `bronze` bucket under `home_office/` or `ons/`.
+
+Configure `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` in the environment before
+running the downloader. `S3_ENDPOINT_URL` defaults to `http://localhost:9000`
+for local runs; Docker services set it to `http://minio:9000`. The target bucket
+defaults to `bronze` and can be changed with `S3_BUCKET_BRONZE`.
 
 Run from the repository root with the project virtual environment active:
 

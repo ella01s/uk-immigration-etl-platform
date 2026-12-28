@@ -1,6 +1,7 @@
 pandas
 openpyxl
 requests
+boto3
 sqlalchemy
 psycopg2-binary
 pyspark

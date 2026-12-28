@@ -46,7 +46,8 @@ with DAG(
     transform = BashOperator(
         task_id="transform",
         bash_command=_project_command(
-            f"python -m src.transform.jobs --output-dir {PROCESSED_DIR}"
+            f"python -m src.transform.jobs --read-from-bronze "
+            f"--output-dir {PROCESSED_DIR}"
         ),
         execution_timeout=timedelta(hours=3),
     )

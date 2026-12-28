@@ -18,9 +18,19 @@ from pathlib import Path
 from typing import Any
 
 import openpyxl
+from boto3.exceptions import Boto3Error
+from botocore.exceptions import BotoCoreError
 from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, StructField, StructType
+
+from src.object_storage import (
+    ObjectStorageError,
+    create_s3_client,
+    s3_bucket_name,
+    s3_credentials,
+    s3_endpoint_url,
+)
 
 
 LOGGER = logging.getLogger(__name__)
@@ -204,6 +214,37 @@ def _file_sha256(path: Path) -> str:
         for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def download_bronze_workbooks(output_dir: Path) -> tuple[Path, Path]:
+    """Download the configured source workbooks and sidecars from bronze."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    bucket = s3_bucket_name("bronze")
+    try:
+        s3_client = create_s3_client()
+    except ObjectStorageError as exc:
+        raise TransformationError(str(exc)) from exc
+
+    sources = (
+        ("home_office", DEFAULT_HOME_OFFICE_FILE.name),
+        ("ons", DEFAULT_ONS_FILE.name),
+    )
+    downloaded_paths = []
+    for prefix, filename in sources:
+        workbook_path = output_dir / filename
+        metadata_path = workbook_path.with_name(f"{filename}.metadata.json")
+        for path in (workbook_path, metadata_path):
+            object_name = f"{prefix}/{path.name}"
+            try:
+                s3_client.download_file(bucket, object_name, str(path))
+            except (Boto3Error, BotoCoreError, OSError) as exc:
+                raise TransformationError(
+                    f"Could not download s3://{bucket}/{object_name}: {exc}"
+                ) from exc
+        downloaded_paths.append(workbook_path)
+
+    return downloaded_paths[0], downloaded_paths[1]
 
 
 def load_source_metadata(workbook_path: Path, expected_dataset_id: str) -> dict[str, Any]:
@@ -1076,6 +1117,7 @@ def _long_uncertainty_series(
 def _write_outputs(
     outputs: dict[str, DataFrame],
     output_dir: Path,
+    write_to_silver: bool,
 ) -> dict[str, int]:
     output_dir = Path(output_dir).resolve()
     if output_dir.exists() and not output_dir.is_dir():
@@ -1093,6 +1135,17 @@ def _write_outputs(
             frame.write.mode("errorifexists").parquet(
                 str((staging_dir / name).resolve())
             )
+        if write_to_silver:
+            silver_bucket = s3_bucket_name("silver")
+            for name, frame in outputs.items():
+                prefix = (
+                    "home_office"
+                    if name.startswith(("fact_asylum_", "rejected_fact_asylum_"))
+                    else "ons"
+                )
+                silver_path = f"s3a://{silver_bucket}/{prefix}/{name}"
+                LOGGER.info("Writing %s to %s", name, silver_path)
+                frame.write.mode("overwrite").parquet(silver_path)
         for name in outputs:
             staged_path = staging_dir / name
             destination = output_dir / name
@@ -1132,6 +1185,7 @@ def transform_workbooks(
     home_office_path: Path = DEFAULT_HOME_OFFICE_FILE,
     ons_path: Path = DEFAULT_ONS_FILE,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
+    write_to_silver: bool | None = None,
 ) -> dict[str, int]:
     home_office_path = Path(home_office_path)
     ons_path = Path(ons_path)
@@ -1228,11 +1282,42 @@ def transform_workbooks(
             ons_exports["MYE0"],
             ons_metadata,
         )
-        counts = _write_outputs(outputs, output_dir)
+        if write_to_silver is None:
+            write_to_silver = bool(os.environ.get("S3_ENDPOINT_URL"))
+        counts = _write_outputs(outputs, output_dir, write_to_silver)
         LOGGER.info("Wrote %d warehouse-ready fact datasets", len(counts))
         for name, count in counts.items():
             LOGGER.info("%s: %s rows", name, count)
         return counts
+
+
+def _build_spark_session(enable_s3: bool) -> SparkSession:
+    builder = (
+        SparkSession.builder.appName("uk-immigration-transform")
+        .master("local[*]")
+    )
+    if enable_s3:
+        try:
+            access_key, secret_key = s3_credentials()
+        except ObjectStorageError as exc:
+            raise TransformationError(str(exc)) from exc
+        builder = (
+            builder.config(
+                "spark.jars.packages",
+                "org.apache.hadoop:hadoop-aws:3.5.0",
+            )
+            .config("spark.hadoop.fs.s3a.endpoint", s3_endpoint_url())
+            .config("spark.hadoop.fs.s3a.endpoint.region", "us-east-1")
+            .config("spark.hadoop.fs.s3a.access.key", access_key)
+            .config("spark.hadoop.fs.s3a.secret.key", secret_key)
+            .config("spark.hadoop.fs.s3a.path.style.access", "true")
+            .config(
+                "spark.hadoop.fs.s3a.impl",
+                "org.apache.hadoop.fs.s3a.S3AFileSystem",
+            )
+            .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
+        )
+    return builder.getOrCreate()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1242,25 +1327,47 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--home-office-file", type=Path, default=DEFAULT_HOME_OFFICE_FILE)
     parser.add_argument("--ons-file", type=Path, default=DEFAULT_ONS_FILE)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--read-from-bronze",
+        action="store_true",
+        help="Download source workbooks and metadata from the MinIO bronze bucket.",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    spark = (
-        SparkSession.builder.appName("uk-immigration-transform")
-        .master("local[*]")
-        .getOrCreate()
-    )
+
+    spark: SparkSession | None = None
     try:
-        transform_workbooks(
-            spark,
-            home_office_path=args.home_office_file,
-            ons_path=args.ons_file,
-            output_dir=args.output_dir,
-        )
+        if args.read_from_bronze:
+            with tempfile.TemporaryDirectory(
+                prefix="uk-immigration-bronze-"
+            ) as temporary_dir:
+                home_office_path, ons_path = download_bronze_workbooks(
+                    Path(temporary_dir)
+                )
+                spark = _build_spark_session(enable_s3=True)
+                transform_workbooks(
+                    spark,
+                    home_office_path=home_office_path,
+                    ons_path=ons_path,
+                    output_dir=args.output_dir,
+                    write_to_silver=True,
+                )
+        else:
+            enable_s3 = bool(os.environ.get("S3_ENDPOINT_URL"))
+            spark = _build_spark_session(enable_s3=enable_s3)
+            transform_workbooks(
+                spark,
+                home_office_path=args.home_office_file,
+                ons_path=args.ons_file,
+                output_dir=args.output_dir,
+                write_to_silver=enable_s3,
+            )
     except TransformationError as exc:
         LOGGER.error("%s", exc)
         return 1
     finally:
-        spark.stop()
+        if spark is not None:
+            spark.stop()
     return 0
 
 

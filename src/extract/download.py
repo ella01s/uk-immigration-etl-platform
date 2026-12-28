@@ -14,9 +14,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from boto3.exceptions import Boto3Error
+from botocore.exceptions import BotoCoreError
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+
+from src.object_storage import (
+    ObjectStorageError,
+    create_s3_client,
+    s3_bucket_name,
+)
 
 
 LOGGER = logging.getLogger(__name__)
@@ -143,6 +151,28 @@ def _write_metadata(path: Path, metadata: dict[str, Any]) -> None:
             temporary_path.unlink(missing_ok=True)
 
 
+def upload_to_bronze(local_file_path: Path, object_name: str) -> None:
+    """Upload a local extraction artifact to the configured bronze bucket."""
+    try:
+        s3_client = create_s3_client()
+        bucket = s3_bucket_name("bronze")
+        s3_client.upload_file(str(local_file_path), bucket, object_name)
+    except ObjectStorageError as exc:
+        raise ExtractionError(str(exc)) from exc
+    except (Boto3Error, BotoCoreError) as exc:
+        raise ExtractionError(
+            f"Could not upload {local_file_path.name} to s3://{bucket}/{object_name}: "
+            f"{exc}"
+        ) from exc
+
+    LOGGER.info(
+        "Uploaded %s to s3://%s/%s",
+        local_file_path,
+        bucket,
+        object_name,
+    )
+
+
 def download_dataset(
     dataset_id: str,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
@@ -216,6 +246,9 @@ def download_dataset(
             size_bytes,
             metadata["sha256"],
         )
+        prefix = "home_office" if dataset.publisher == "Home Office" else "ons"
+        upload_to_bronze(output_path, f"{prefix}/{output_path.name}")
+        upload_to_bronze(metadata_path, f"{prefix}/{metadata_path.name}")
         return output_path, metadata_path
     except requests.RequestException as exc:
         status = exc.response.status_code if exc.response is not None else None

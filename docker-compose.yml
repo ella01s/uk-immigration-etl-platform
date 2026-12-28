@@ -24,6 +24,11 @@ x-airflow-common: &airflow-common
     WAREHOUSE_DB_NAME: immigration_warehouse
     WAREHOUSE_DB_USER: warehouse
     WAREHOUSE_DB_PASSWORD: "${WAREHOUSE_DB_PASSWORD:?Set WAREHOUSE_DB_PASSWORD in .env}"
+    S3_ENDPOINT_URL: http://minio:9000
+    S3_BUCKET_BRONZE: bronze
+    S3_BUCKET_SILVER: silver
+    MINIO_ROOT_USER: "${MINIO_ROOT_USER:-admin}"
+    MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}"
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro
     - ./src:/opt/airflow/project/src:ro
@@ -33,6 +38,8 @@ x-airflow-common: &airflow-common
   depends_on: &airflow-common-depends-on
     airflow-db:
       condition: service_healthy
+    minio-setup:
+      condition: service_completed_successfully
 
 services:
   airflow-db:
