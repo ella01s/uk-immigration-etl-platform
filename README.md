@@ -30,7 +30,7 @@ the development dependencies and run the same checks as GitHub Actions:
 ```powershell
 python -m pip install -r requirements-dev.txt
 ruff check .
-pytest -q
+python -m pytest -q
 ```
 
 GitHub Actions runs these checks on every push and pull request.
