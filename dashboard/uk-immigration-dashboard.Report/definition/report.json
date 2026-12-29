@@ -3,7 +3,11 @@
   "themeCollection": {
     "baseTheme": {
       "name": "CY24SU10",
-      "reportVersionAtImport": "5.61",
+      "reportVersionAtImport": {
+        "visual": "2.13.0",
+        "page": "2.1.0",
+        "report": "3.3.0"
+      },
       "type": "SharedResources"
     }
   },
